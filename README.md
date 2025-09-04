@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Campfire
+
+Campfire is a place to share thoughts, connect with others, and spark conversations — just like sitting around a real campfire.  
+It’s designed to be simple, fast, and welcoming for everyone.
+
+---
+
+## What is Campfire?
+Campfire is an online space where users can:
+- Post short messages
+- Join conversations
+- See what others are talking about in real time
+- Be part of a friendly community
+
+Think of it as a small digital campfire where everyone can gather, share, and talk freely.
+
+---
+
+## How it Works
+1. **Join the campfire** → Open the app and land on the main feed.
+2. **Share your thoughts** → Write a short post and add it to the fire.
+3. **Connect with others** → See what others have posted, reply, and keep the conversation going.
+4. **Stay in the moment** → Everything updates quickly so you never miss the spark.
+
+---
+
+## Why Campfire?
+- **Simple** → no complicated setup, just join and start posting.  
+- **Community-first** → focused on conversations, not algorithms.  
+- **Lightweight** → runs fast on any device.  
+
+---
 
 ## Getting Started
-
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Visit the [website](https://campfire.lrdevstudio.com) to see what’s happening.  
+- Sign up or log in to share your own posts.  
+- Add your thoughts to the fire and see how others respond.  
