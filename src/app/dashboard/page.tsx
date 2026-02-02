@@ -5,15 +5,16 @@ import Image from 'next/image';
 import { prisma } from '@lib/prisma';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { FriendSearch, ChatWindow } from '@components/Main';
-import { acceptFriend, declineFriend } from "@/app/lib/actions";
-import { LogOut, Copy, Settings, Check, X } from 'lucide-react';
+import { LogOut, Settings, Check, X } from 'lucide-react';
+import { FriendSearch, ChatWindow, CopyButton } from '@components/Main';
+import { acceptFriendReq, declineFriendReq } from "@/app/lib/actions";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ chatId?: string }> }) {
+  // Await the dynamic URL parameters from Next.js 15
+  const { chatId } = await searchParams;
+  // Access cookies to find the session
   const cookieStore = await cookies();
   const sessionId = cookieStore.get('session_id')?.value;
-  const { chatId } = await searchParams;
-  let activeChat = null;
 
   if (!sessionId) redirect('/login');
 
@@ -22,59 +23,63 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     include: { 
       user: { 
         include: { 
-          memberships: { 
-            include: { group: { include: { members: { include: { user: true } } } } } 
-          },
-          sentRequests: { 
-            where: { status: 'ACCEPTED' }, // Only show accepted friends in main list
-            include: { receiver: true } 
-          },
-          receivedRequests: { 
-            include: { sender: true } // Need all to filter Pending vs Accepted
-          }
+          memberships: { include: { group: { include: { members: { include: { user: true } } } } } },
+          sentRequests: { where: { status: 'ACCEPTED' }, include: { receiver: true } },
+          receivedRequests: { include: { sender: true } }
         } 
       } 
     },
   });
+
+  // Critical check to ensure DB records actually exist
   if (!session || !session.user) redirect('/login');
 
+  let activeChat = null;
+  // If a chat is selected in the URL, fetch messages
   if (chatId) {
-  activeChat = await prisma.group.findUnique({
-    where: { id: chatId },
-    include: {
-      messages: { include: { author: true }, orderBy: { createdAt: 'asc' } }
-    }
-  });
-
-  // THE NEW PART: If chatId wasn't a group, check if it's a User ID for a DM
-  if (!activeChat) {
-    activeChat = await prisma.group.findFirst({
-      where: {
-        isGroup: false,
-        AND: [
-          { members: { some: { userId: session.user.id } } },
-          { members: { some: { userId: chatId } } } 
-        ]
-      },
+    // Attempt to find a Group by the ID
+    activeChat = await prisma.group.findUnique({
+      where: { id: chatId },
       include: {
-        messages: { include: { author: true }, orderBy: { createdAt: 'asc' } }
+        messages: { include: { author: true }, orderBy: { createdAt: 'asc' } },
+        members: { include: { user: true } }
       }
     });
-  }
-}
 
-  // Real Friends (Mutual)
+    // Fallback: If not a Group ID, check if it's a User ID for a DM
+    if (!activeChat) {
+      activeChat = await prisma.group.findFirst({
+        where: {
+          isGroup: false,
+          AND: [
+            { members: { some: { userId: session.user.id } } },
+            { members: { some: { userId: chatId } } }
+          ]
+        },
+        include: {
+          messages: { include: { author: true }, orderBy: { createdAt: 'asc' } },
+          members: { include: { user: true } }
+        }
+      });
+    }
+  }
+
+  // Combine mutual friendships into a single list
   const friends = [
     ...(session.user.sentRequests?.map(f => f.receiver) || []),
     ...(session.user.receivedRequests?.filter(f => f.status === 'ACCEPTED').map(f => f.sender) || [])
   ];
 
-  // Pending Requests
+  // Identify users waiting for your approval
   const pendingRequests = session.user.receivedRequests?.filter(f => f.status === 'PENDING') || [];
 
+  // Isolate DMs for the friends list logic
   const dmGroups = session.user.memberships
     .filter(m => !m.group.isGroup)
     .map(m => m.group);
+
+  // Isolate public groups for the sidebar section
+  const publicGroups = session.user.memberships.filter(m => m.group.isGroup);
 
   return (
     <div className="h-screen bg-[#09090b] text-zinc-300 flex overflow-hidden">
@@ -92,7 +97,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="p-3 space-y-2">
           <div className="bg-zinc-900/40 p-2 rounded-lg border border-white/5 flex items-center justify-between group">
             <span className="text-[10px] font-mono text-zinc-500 uppercase">My ID: <span className="text-zinc-300">{session.user.id}</span></span>
-            <Copy size={12} className="cursor-pointer hover:text-[#eb7304]" />
+            <CopyButton id={session.user.id} />
           </div>
           <FriendSearch />
         </div>
@@ -110,10 +115,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <span className="text-[9px] text-zinc-500">wants to join your fire</span>
                   </div>
                   <div className="flex gap-2">
-                    <form action={acceptFriend.bind(null, req.id)}>
+                    <form action={acceptFriendReq.bind(null, req.id)}>
                       <button className="p-1.5 bg-[#c25802] rounded-md hover:bg-[#eb7304] text-white transition-colors"><Check size={14} /></button>
                     </form>
-                    <form action={declineFriend.bind(null, req.id)}>
+                    <form action={declineFriendReq.bind(null, req.id)}>
                       <button className="p-1.5 bg-zinc-800 rounded-md hover:bg-red-900/50 text-zinc-400 transition-colors"><X size={14} /></button>
                     </form>
                   </div>
@@ -123,17 +128,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           )}
 
           {/* GROUPS SECTION */}
-          <p className="px-4 py-2 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Groups</p>
-          {session.user.memberships
-            .filter(m => m.group.isGroup)
-            .map((m) => (
-            <Link href={`/dashboard?chatId=${m.group?.id}`} key={m.group.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 cursor-pointer border-b border-white/5 group">
-              <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-white/5 flex items-center justify-center text-sm font-bold text-[#c25802]">#</div>
-              <div className="flex-1">
-                <h3 className="text-sm font-bold text-zinc-200 group-hover:text-white">{m.group.name}</h3>
-              </div>
-            </Link>
-          ))}
+          {publicGroups.length > 0 && ( <>
+            <p className="px-4 py-2 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Groups</p>
+            {session.user.memberships
+              .filter(m => m.group.isGroup)
+              .map((m) => (
+              <Link href={`/dashboard?chatId=${m.group?.id}`} key={m.group.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 cursor-pointer border-b border-white/5 group">
+                <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-white/5 flex items-center justify-center text-sm font-bold text-[#c25802]">#</div>
+                <div className="flex-1">
+                  <h3 className="text-sm font-bold text-zinc-200 group-hover:text-white">{m.group.name}</h3>
+                </div>
+              </Link>
+            ))}
+          </> )}
 
           {/* FRIENDS SECTION */}
           <p className="px-4 py-2 text-[10px] font-bold text-zinc-600 uppercase tracking-widest mt-4">Friends</p>
@@ -142,18 +149,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           )}
 
           {friends.map((friend) => {
-            const dmGroup = dmGroups.find(g => 
-              g.members.some(m => m.userId === friend.id)
-            );
-
+            const dmGroup = dmGroups.find(g => g.members.some(m => m.userId === friend.id));
             return (
-              <Link 
-                href={`/dashboard?chatId=${dmGroup?.id || friend.id}`} 
-                key={friend.id} 
-                className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 cursor-pointer border-b border-white/5 group"
-              >
+              <Link href={`/dashboard?chatId=${dmGroup?.id || friend.id}`} key={friend.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 cursor-pointer border-b border-white/5 group">
                 <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center text-sm border border-white/5 group-hover:border-[#c2580230] transition-colors">
-                  {friend.name.slice(0, 1).toUpperCase()}
+                  {friend.name.slice(0, 1).toLowerCase()}
                 </div>
                 <div className="flex-1">
                   <h3 className="text-sm font-bold text-zinc-200 group-hover:text-white">{friend.name}</h3>

@@ -12,15 +12,15 @@ async function getMyId() {
   return session?.userId || null;
 }
 
-export async function searchUsersAction(query: string) {
+export async function searchForUsers(query: string) {
   const myId = await getMyId();
   if (!query || query.length < 2) return [];
 
   return await prisma.user.findMany({
     where: {
       OR: [
-        { name: { contains: query} },
-        { email: { contains: query} },
+        { name: { contains: query } },
+        { email: { contains: query } },
         { id: { contains: query } }
       ],
       NOT: { id: myId || "" }
@@ -30,9 +30,45 @@ export async function searchUsersAction(query: string) {
   });
 }
 
+export async function sendMessage(groupId: string, content: string) {
+  const myId = await getMyId();
+  if (!myId) return { error: "Unauth" };
+
+  try {
+    const newMessage = await prisma.message.create({
+      data: { content, groupId, authorId: myId },
+      include: { author: true }
+    });
+
+    // Fire the internal event for real-time streaming
+    emitter.emit("new-message", newMessage);
+
+    revalidatePath("/dashboard"); 
+    return { success: true };
+  } catch (e) {
+    return { error: "Message failed to send" };
+  }
+}
+
+export async function updateUserSettings(formData: { name: string, email: string }) {
+  const myId = await getMyId();
+  if (!myId) return { error: "Unauth" };
+
+  try {
+    await prisma.user.update({
+      where: { id: myId },
+      data: { name: formData.name, email: formData.email }
+    });
+    revalidatePath("/dashboard/settings");
+    return { success: true };
+  } catch (e) {
+    return { error: "Failed to update profile." };
+  }
+}
+
 export async function addFriendAction(targetId: string) {
   const myId = await getMyId();
-  if (!myId) return { error: "Not logged in" };
+  if (!myId) return { error: "Unauth" };
 
   try {
     await prisma.friendship.create({
@@ -45,56 +81,32 @@ export async function addFriendAction(targetId: string) {
   }
 }
 
-export async function updateUserAction(formData: { name: string, email: string }) {
-  const myId = await getMyId();
-  if (!myId) return { error: "Auth required" };
 
-  await prisma.user.update({
-    where: { id: myId },
-    data: { 
-      name: formData.name, 
-      email: formData.email 
-    }
-  });
-
-  revalidatePath("/dashboard");
-  return { success: true };
+export async function declineFriendReq(friendshipId: string) {
+  await prisma.friendship.delete({ where: { id: friendshipId } });
+  revalidatePath('/dashboard');
 }
 
-export async function sendMessage(groupId: string, content: string) {
-  const sessionId = (await cookies()).get("session_id")?.value;
-  const session = await prisma.session.findUnique({ where: { id: sessionId } });
-  if (!session) return { error: "Not logged in" };
+export async function acceptFriendReq(friendshipId: string) {
+  const friendship = await prisma.friendship.findUnique({ where: { id: friendshipId } });
+  if (!friendship) return;
 
-  try {
-      const newMessage = await prisma.message.create({
-      data: { content, groupId, authorId: session.userId },
-      include: { author: true } // Include author so name shows up live!
-    });
-
-    // BROADCAST TO ALL CONNECTED CLIENTS
-    emitter.emit("new-message", newMessage);
-
-    revalidatePath("/dashboard");
-    return { success: true };
-  } catch (e) {
-    return { error: "Message failed to send" };
-  }
-}
-
-export async function acceptFriend(friendshipId: string) {
-  'use server';
   await prisma.friendship.update({
     where: { id: friendshipId },
     data: { status: 'ACCEPTED' },
   });
-  revalidatePath('/dashboard');
-}
 
-export async function declineFriend(friendshipId: string) {
-  'use server';
-  await prisma.friendship.delete({
-    where: { id: friendshipId },
+  await prisma.group.create({
+    data: {
+      isGroup: false,
+      members: {
+        create: [
+          { userId: friendship.senderId },
+          { userId: friendship.receiverId }
+        ]
+      }
+    }
   });
+
   revalidatePath('/dashboard');
 }

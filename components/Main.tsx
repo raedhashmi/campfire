@@ -2,8 +2,8 @@
 
 import * as LucideIcons from 'lucide-react';
 import { useState, useEffect, useRef } from "react";
-import { Search, Loader2, UserPlus, Check, Send, Hash, Smile } from "lucide-react";
-import { searchUsersAction, addFriendAction, sendMessage } from "@/app/lib/actions";
+import { searchForUsers, addFriendAction, sendMessage } from "@/app/lib/actions";
+import { Search, Loader2, UserPlus, Check, Send, Smile, UserCircle2, Copy } from "lucide-react";
 
 export function FriendSearch() {
   const [query, setQuery] = useState("");
@@ -25,7 +25,7 @@ export function FriendSearch() {
     const delayDebounceFn = setTimeout(async () => {
       if (query.length >= 2) {
         setLoading(true);
-        const data = await searchUsersAction(query);
+        const data = await searchForUsers(query);
         setResults(data);
         setIsOpen(true);
         setLoading(false);
@@ -91,37 +91,6 @@ export function FriendSearch() {
   );
 }
 
-export function Toast({ content, iconName }: { content: string; iconName?: keyof typeof LucideIcons }) {
-  const [shouldRender, setShouldRender] = useState(true);
-  const [animationState, setAnimationState] = useState<'enter' | 'idle' | 'exit'>('enter');
-  const Icon = iconName ? (LucideIcons[iconName] as LucideIcons.LucideIcon) : null;
-  
-  useEffect(() => {
-    const timer = setTimeout(() => setAnimationState('idle'), 10); // Small delay to trigger CSS transition
-    const exitTimer = setTimeout(() => setAnimationState('exit'), 2000);
-    const unmountTimer = setTimeout(() => setShouldRender(false), 2500);
-    return () => { clearTimeout(timer); clearTimeout(exitTimer); clearTimeout(unmountTimer); };
-  }, []);
-
-
-  if (!shouldRender) return null;
-
-  return (
-    <div
-      className={`
-        fixed bottom-5 right-5 w-fit z-50 flex items-center gap-3 px-4 py-2 bg-zinc-900/40 text-white backdrop-blur-md border border-[#c2580260] not-first:transition-all duration-300 ease-out
-        rounded-2xl
-        
-        ${animationState === 'enter' && 'right-0 translate-x-full opacity-0'}
-        ${animationState === 'idle'  && 'right-5 -translate-x opacity-100'}
-        ${animationState === 'exit'  && 'right-0 translate-x-full opacity-0'}
-      `}>
-      {Icon && <Icon size={18} className="text-orange-400" />}
-      <div className="text-[18px] tracking-tight font-medium">{content}</div>
-    </div>
-  );
-}
-
 export function ChatWindow({ group, myId }: { group: any, myId: string }) {
   const [text, setText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -161,20 +130,26 @@ export function ChatWindow({ group, myId }: { group: any, myId: string }) {
     await sendMessage(group.id, currentText);
   };
 
+  const otherMember = !group.isGroup 
+    ? group.members.find((m: any) => m.userId !== myId)?.user 
+    : null;
+
+  const displayName = !group.isGroup ? otherMember?.name : (group.name || "Unnamed Group");
+
   return (
     <div className="flex flex-col w-full h-full bg-[#09090b] border-l border-white/5">
 
       <header className="h-14 border-b border-white/5 flex items-center px-6 bg-[#0e0e11] backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-white/10 flex items-center justify-center text-[#c25802]">
-            <Hash size={16} />
+            <UserCircle2 size={16} />
           </div>
-          <span className="text-sm font-bold text-zinc-100">{group.name || "Direct Message"}</span>
+          <span className="text-sm font-bold text-zinc-100">{displayName}</span>
         </div>
       </header>
 
       {/* MESSAGES AREA */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto p-6 space-y-4">
         {messages.map((msg: any) => {
           const isMe = msg.authorId === myId;
           return (
@@ -209,5 +184,44 @@ export function ChatWindow({ group, myId }: { group: any, myId: string }) {
         </div>
       </form>
     </div>
+  );
+}
+
+export function CopyButton({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    if (typeof window !== "undefined" && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(id);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } catch (err) {
+        console.error("Failed to copy!", err);
+      }
+    } else {
+      // 2. Fallback for non-HTTPS (Hostinger http:// sites)
+      const textArea = document.createElement("textarea");
+      textArea.value = id;
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand('copy');
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } catch (err) {
+        console.error('Fallback copy failed', err);
+      }
+      document.body.removeChild(textArea);
+    }
+  };
+
+  return (
+    <button 
+      onClick={handleCopy} 
+      className={`cursor-pointer transition-colors ${copied ? 'text-green-500' : 'hover:text-[#eb7304]'}`}
+    >
+      <Copy size={12} />
+    </button>
   );
 }
