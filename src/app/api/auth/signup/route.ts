@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
           <body>
             <div class="container">
               <div class="header">
-                <img src="https://campfire.lrdevstudio.com" alt="Campfire Logo">
+                <img src="https://campfire.lrdevstudio.com/favicon.ico" alt="Campfire Logo">
               </div>
               <div class="content">
                 <h1>Welcome to the Camp, ${username}!</h1>
